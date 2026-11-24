@@ -2,6 +2,13 @@
 
 > Pacote: `buriti/i-educar-atendimento-estudante-package` · TR **5.9** · Prioridade **P0**
 
+
+## Onda 2 (código inicial 2026-11-24)
+
+- [x] Services de domínio + testes
+- [x] docs/onda-2/
+- [ ] Migrations/UI completas
+
 ## Backlog Laguna
 
 - [ ] Checklist 5.9.x
