@@ -1,0 +1,9 @@
+{
+  "package": "i-educar-atendimento-estudante-package",
+  "composer": "buriti/i-educar-atendimento-estudante-package",
+  "version": "0.2.2",
+  "sha": "pending",
+  "full_sha": "pending",
+  "deployed_at": "2026-11-28T17:31:48Z",
+  "source": "github-actions"
+}
