@@ -232,7 +232,13 @@ final class RegistroAtendimento
     private static function vincularOrigem(int $origemId, string $tipoEsperado, int $registroId, string $status): void
     {
         $origem = PocRegistro::buscar($origemId);
-        if ($origem === null || $origem['tipo'] !== $tipoEsperado) {
+        if ($origem === null) {
+            return;
+        }
+        $tiposOk = $tipoEsperado === 'fila'
+            ? ['fila', 'alerta_busca_ativa']
+            : [$tipoEsperado];
+        if (! in_array($origem['tipo'], $tiposOk, true)) {
             return;
         }
         $p = $origem['payload'];

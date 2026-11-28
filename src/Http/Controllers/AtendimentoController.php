@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
 class AtendimentoController extends Controller
@@ -33,55 +34,56 @@ class AtendimentoController extends Controller
         $hoje = date('Y-m-d');
         $agendaHoje = count(array_filter($agendas, static fn ($a) => str_starts_with((string) ($a['payload']['data'] ?? $a['payload']['quando'] ?? ''), $hoje)));
 
-        $analise = [];
-        foreach (array_slice($fila, 0, 6) as $i => $item) {
-            $analise[] = [
-                'titulo' => ($i + 1).'º · '.$item['aluno'],
-                'meta' => ($item['motivo'] ?? '—').' · '.$item['criado_em'],
-                'valor' => 'P'.$item['prioridade'],
-                'badge' => $item['prioridade'] >= 3 ? 'Urgente' : 'Fila',
-                'badge_tom' => $item['prioridade'] >= 3 ? 'fail' : 'warn',
-                'url' => '/atendimento-estudante/fila',
+        $chamados = [];
+        foreach (array_slice($fila, 0, 8) as $i => $item) {
+            $urgente = ((int) ($item['prioridade'] ?? 0)) >= 3;
+            $chamados[] = [
+                'ordem' => ($i + 1).'º',
+                'titulo' => (string) ($item['aluno'] ?? 'Aluno'),
+                'meta' => trim(($item['motivo'] ?? '—').' · P'.($item['prioridade'] ?? '—').' · '.($item['criado_em'] ?? '')),
+                'classe' => $urgente ? 'urgente' : '',
+                'acao_rotulo' => 'Atender',
+                'acao_icone' => 'fa-handshake-o',
+                'url' => $this->urlAbrirFila($item),
             ];
         }
         foreach (array_slice($agendas, 0, 4) as $a) {
-            $p = $a['payload'];
-            $analise[] = [
-                'titulo' => (string) ($p['aluno'] ?? $a['titulo']),
-                'meta' => 'Agenda · '.($p['data'] ?? $p['quando'] ?? $a['meta'] ?? '—'),
-                'badge' => 'Agendado',
-                'badge_tom' => 'ok',
-                'url' => '/atendimento-estudante/agenda',
-            ];
-        }
-        if ($analise === []) {
-            $analise[] = [
-                'titulo' => 'Sem demanda na fila',
-                'meta' => 'Nenhum aluno aguardando neste escopo',
-                'badge' => 'OK',
-                'badge_tom' => 'ok',
-                'valor' => (string) count($registros),
+            $p = $a['payload'] ?? [];
+            $quando = (string) ($p['data'] ?? $p['quando'] ?? $a['meta'] ?? '—');
+            $horario = (string) ($p['horario'] ?? '');
+            $chamados[] = [
+                'ordem' => 'Ag',
+                'titulo' => (string) ($p['aluno'] ?? $a['titulo'] ?? 'Agenda'),
+                'meta' => trim('Agenda · '.$quando.($horario !== '' ? ' '.$horario : '').' · '.($p['motivo'] ?? '')),
+                'classe' => 'agenda',
+                'acao_rotulo' => 'Abrir',
+                'acao_icone' => 'fa-calendar-check-o',
+                'url' => $this->urlAbrirAgenda((int) ($a['id'] ?? 0), $p),
             ];
         }
 
+        $proximo = $fila[0] ?? null;
+
         return view('atendimento::painel', [
             'kpis' => [
-                ['rotulo' => 'Na fila', 'valor' => count($fila), 'icone' => 'fa-users', 'tom' => count($fila) ? 'var(--ambar)' : 'var(--ok)'],
-                ['rotulo' => 'Agendados', 'valor' => count($agendas), 'icone' => 'fa-calendar', 'tom' => 'var(--destaque)'],
-                ['rotulo' => 'Agenda hoje', 'valor' => $agendaHoje, 'icone' => 'fa-sun-o', 'tom' => '#0e7490'],
-                ['rotulo' => 'Atendidos', 'valor' => count($registros), 'icone' => 'fa-file-text-o', 'tom' => 'var(--cor)'],
-                ['rotulo' => 'Finalizados', 'valor' => $finalizados, 'icone' => 'fa-check', 'tom' => 'var(--ok)'],
-                ['rotulo' => 'Equipe', 'valor' => count($equipe), 'icone' => 'fa-users', 'tom' => 'var(--cor)'],
+                ['rotulo' => 'Na fila', 'valor' => count($fila), 'icone' => 'fa-users', 'tom' => count($fila) ? 'var(--ambar)' : 'var(--ok)', 'url' => '/atendimento-estudante/fila'],
+                ['rotulo' => 'Agendados', 'valor' => count($agendas), 'icone' => 'fa-calendar', 'tom' => 'var(--destaque)', 'url' => '/atendimento-estudante/agenda'],
+                ['rotulo' => 'Agenda hoje', 'valor' => $agendaHoje, 'icone' => 'fa-sun-o', 'tom' => '#0e7490', 'url' => '/atendimento-estudante/agenda'],
+                ['rotulo' => 'Atendidos', 'valor' => count($registros), 'icone' => 'fa-file-text-o', 'tom' => 'var(--cor)', 'url' => '/atendimento-estudante/historico'],
+                ['rotulo' => 'Finalizados', 'valor' => $finalizados, 'icone' => 'fa-check', 'tom' => 'var(--ok)', 'url' => '/atendimento-estudante/historico'],
+                ['rotulo' => 'Equipe', 'valor' => count($equipe), 'icone' => 'fa-id-badge', 'tom' => 'var(--cor)', 'url' => '/atendimento-estudante/equipe'],
             ],
             'destaques' => [
                 [
-                    'titulo' => count($fila) ? 'Próximo da fila' : 'Fila vazia',
-                    'meta' => $fila[0]['aluno'] ?? '—',
+                    'titulo' => $proximo ? 'Próximo da fila' : 'Fila vazia',
+                    'meta' => $proximo['aluno'] ?? 'Nenhum aluno aguardando',
                     'icone' => 'fa-handshake-o',
                     'tom' => 'var(--cor)',
-                    'corpo' => count($fila)
-                        ? ($fila[0]['motivo'] ?? '').' · prioridade '.$fila[0]['prioridade']
-                        : 'Nenhum aluno aguardando.'.($this->rotuloEscopo() ? ' ('.$this->rotuloEscopo().')' : ''),
+                    'corpo' => $proximo
+                        ? (($proximo['motivo'] ?? '').' · prioridade '.$proximo['prioridade'])
+                        : ('Inclua demanda na fila'.($this->rotuloEscopo() ? ' ('.$this->rotuloEscopo().')' : '').'.'),
+                    'url' => $proximo ? $this->urlAbrirFila($proximo) : '/atendimento-estudante/fila',
+                    'acao_rotulo' => $proximo ? 'Abrir chamado e atender' : 'Abrir fila',
                 ],
                 [
                     'titulo' => EquipeAtendimento::podeRegistrar() ? 'Você pode registrar' : 'Sem permissão de registro',
@@ -91,41 +93,84 @@ class AtendimentoController extends Controller
                     'corpo' => count($equipe)
                         ? count($equipe).' profissional(is) autorizado(s) na equipe.'
                         : 'Equipe vazia — qualquer gestor pode registrar até o primeiro cadastro.',
+                    'url' => '/atendimento-estudante/equipe',
+                    'acao_rotulo' => 'Ver equipe',
                 ],
             ],
-            'analise' => $analise,
-            'analiseTitulo' => 'Fila e agenda',
-            'resumo' => 'Atendimento ao estudante'.($this->rotuloEscopo() ? ' · '.$this->rotuloEscopo() : '').' · agenda, registro com anexos e histórico.',
+            'chamados' => $chamados,
+            'resumo' => 'Atendimento ao estudante'.($this->rotuloEscopo() ? ' · '.$this->rotuloEscopo() : '').' · clique em um item da fila/agenda para abrir o chamado.',
             'atalhos' => [
-                ['url' => '/atendimento-estudante/agenda', 'icone' => 'fa-calendar', 'rotulo' => '1. Agenda', 'meta' => 'Marcar horário'],
-                ['url' => '/atendimento-estudante/registro', 'icone' => 'fa-handshake-o', 'rotulo' => '2. Atender', 'meta' => 'Feito e finalizar'],
-                ['url' => '/atendimento-estudante/historico', 'icone' => 'fa-search', 'rotulo' => '3. Histórico', 'meta' => 'Por aluno/atendente'],
+                ['url' => '/atendimento-estudante/agenda', 'icone' => 'fa-calendar', 'rotulo' => 'Agenda', 'meta' => 'Marcar horário'],
                 ['url' => '/atendimento-estudante/fila', 'icone' => 'fa-users', 'rotulo' => 'Fila', 'meta' => 'Demanda espontânea'],
-                ['url' => '/atendimento-estudante/equipe', 'icone' => 'fa-users', 'rotulo' => 'Equipe', 'meta' => 'Quem registra'],
+                ['url' => '/atendimento-estudante/registro', 'icone' => 'fa-handshake-o', 'rotulo' => 'Atender', 'meta' => 'Registrar e finalizar'],
+                ['url' => '/atendimento-estudante/historico', 'icone' => 'fa-history', 'rotulo' => 'Histórico', 'meta' => 'Por aluno/atendente'],
+                ['url' => '/atendimento-estudante/equipe', 'icone' => 'fa-id-badge', 'rotulo' => 'Equipe', 'meta' => 'Quem registra'],
             ],
-            'fluxoTitulo' => 'Fluxo do cuidado',
             'escopoEscola' => $this->rotuloEscopo(),
             'podeRegistrar' => EquipeAtendimento::podeRegistrar(),
         ]);
     }
 
-    public function fila(): View
+    /**
+     * @param  array{id?:int,aluno?:string,aluno_id?:int,motivo?:string}  $item
+     */
+    private function urlAbrirFila(array $item): string
     {
-        $ordenada = FilaAtendimento::ordenar($this->carregarFila());
-        $linhas = [];
-        foreach ($ordenada as $i => $item) {
-            $linhas[] = [
-                'titulo' => ($i + 1).'º · '.$item['aluno'],
-                'meta' => $item['motivo'].' · '.$item['criado_em'],
-                'badge' => 'P'.$item['prioridade'],
-                'badge_tom' => $item['prioridade'] >= 3 ? 'fail' : ($item['prioridade'] === 2 ? 'warn' : 'ok'),
-                'corpo' => 'Ordenado por prioridade e horário de entrada.',
-            ];
+        $id = (int) ($item['id'] ?? 0);
+        if ($id <= 0) {
+            return '/atendimento-estudante/fila';
         }
 
+        return '/atendimento-estudante/registro?'.http_build_query([
+            'fila_id' => $id,
+            'aluno_id' => (int) ($item['aluno_id'] ?? 0),
+            'aluno' => (string) ($item['aluno'] ?? ''),
+            'motivo' => (string) ($item['motivo'] ?? ''),
+            'alerta_id' => (int) ($item['alerta_id'] ?? 0),
+        ]);
+    }
+
+    /**
+     * @param  array<string,mixed>  $payload
+     */
+    private function urlAbrirAgenda(int $id, array $payload): string
+    {
+        if ($id <= 0) {
+            return '/atendimento-estudante/agenda';
+        }
+
+        return '/atendimento-estudante/registro?'.http_build_query([
+            'agenda_id' => $id,
+            'aluno_id' => (int) ($payload['aluno_id'] ?? 0),
+            'aluno' => (string) ($payload['aluno'] ?? ''),
+            'motivo' => (string) ($payload['motivo'] ?? ''),
+        ]);
+    }
+
+    public function fila(Request $request): View
+    {
+        $completa = FilaAtendimento::ordenar($this->carregarFila());
+        $filtros = [
+            'q' => trim((string) $request->query('q', '')),
+            'prioridade' => (int) $request->query('prioridade', 0),
+            'min_prioridade' => (int) $request->query('min_prioridade', 0),
+            'origem' => trim((string) $request->query('origem', '')),
+        ];
+        $filtrada = FilaAtendimento::filtrar($completa, $filtros);
+        $filtroAtivo = $filtros['q'] !== ''
+            || $filtros['prioridade'] > 0
+            || $filtros['min_prioridade'] > 0
+            || $filtros['origem'] !== '';
+
         return view('atendimento::fila', [
-            'linhas' => $linhas,
-            'fila' => $ordenada,
+            'fila' => $filtrada,
+            'filaCompleta' => $completa,
+            'severos' => FilaAtendimento::maisSeveros($completa),
+            'resumo' => FilaAtendimento::resumoSeveridade($completa),
+            'resumoFiltrado' => FilaAtendimento::resumoSeveridade($filtrada),
+            'filtros' => $filtros,
+            'filtroAtivo' => $filtroAtivo,
+            'prioridades' => FilaAtendimento::rotulosPrioridade(),
             'alunos' => $this->alunosReais(),
             'escopoEscola' => $this->rotuloEscopo(),
             'podeRegistrar' => EquipeAtendimento::podeRegistrar(),
@@ -141,7 +186,7 @@ class AtendimentoController extends Controller
         $alunoId = (int) $request->input('aluno_id', 0);
         $aluno = trim((string) $request->input('aluno', ''));
         $motivo = trim((string) $request->input('motivo', ''));
-        $prioridade = max(1, min(3, (int) $request->input('prioridade', 2)));
+        $prioridade = FilaAtendimento::normalizarPrioridade((int) $request->input('prioridade', 2));
 
         if (EscopoEscola::restringeEscola() && $alunoId <= 0) {
             return back()->with('erro', 'Selecione um aluno da sua escola.');
@@ -188,6 +233,7 @@ class AtendimentoController extends Controller
         foreach ($this->filtrarPorEscola(PocRegistro::listar('agenda')) as $r) {
             $p = $r['payload'];
             $status = (string) ($p['status'] ?? Agendamento::STATUS_AGENDADO);
+            $registroId = (int) ($p['registro_id'] ?? 0);
             $itens[] = [
                 'id' => $r['id'],
                 'titulo' => ($p['data'] ?? '').' '.($p['horario'] ?? '—').' · '.($p['aluno'] ?? $r['titulo']),
@@ -196,8 +242,11 @@ class AtendimentoController extends Controller
                 'badge_tom' => Agendamento::tomStatus($status),
                 'corpo' => $r['meta'] ?? '',
                 'pode_atender' => in_array($status, [Agendamento::STATUS_AGENDADO, Agendamento::STATUS_EM_ATENDIMENTO], true)
-                    && empty($p['registro_id']),
-                'registro_id' => (int) ($p['registro_id'] ?? 0),
+                    && $registroId <= 0,
+                'registro_id' => $registroId,
+                'abrir_url' => $registroId > 0
+                    ? '/atendimento-estudante/registro/'.$registroId
+                    : $this->urlAbrirAgenda((int) $r['id'], $p),
             ];
         }
 
@@ -229,6 +278,9 @@ class AtendimentoController extends Controller
         }
         if ($aluno === '' || $horario === '') {
             return back()->with('erro', 'Aluno e horário são obrigatórios.');
+        }
+        if (preg_match('/^(\d{1,2}):(\d{2})(?::\d{2})?$/', $horario, $hm)) {
+            $horario = sprintf('%02d:%02d', (int) $hm[1], (int) $hm[2]);
         }
 
         $escolaId = $this->escolaDoAluno($alunoId) ?? $this->primeiraEscolaUsuario();
@@ -560,16 +612,10 @@ class AtendimentoController extends Controller
         return redirect('/atendimento-estudante/registro/'.$id)->with('ok', 'Devolutiva registrada.');
     }
 
-    public function config(): View
+    public function config(): RedirectResponse
     {
-        return view('atendimento::config', [
-            'params' => [
-                'limite_ausencias_alerta' => (int) config('atendimento.limite_ausencias_alerta', 3),
-                'max_atendimentos_continuos' => (int) config('atendimento.max_atendimentos_continuos', 12),
-                'anexo_max_kb' => (int) config('atendimento.anexo_max_kb', 5120),
-                'usar_alunos_nucleo' => (bool) config('atendimento.usar_alunos_nucleo', true),
-            ],
-        ]);
+        return redirect('/configuracoes/modulos?modulo=atendimento')
+            ->with('ok', 'Parâmetros do atendimento ficam em Configurações → Módulos.');
     }
 
     public function historico(Request $request): View
@@ -623,24 +669,178 @@ class AtendimentoController extends Controller
         ]);
     }
 
+    public function exportarHistorico(Request $request): Response|RedirectResponse
+    {
+        $aluno = trim((string) $request->input('aluno', $request->query('aluno', '')));
+        $atendente = trim((string) $request->input('atendente', $request->query('atendente', '')));
+        $alunoId = (int) $request->input('aluno_id', $request->query('aluno_id', 0));
+        $atendenteId = (int) $request->input('atendente_id', $request->query('atendente_id', 0));
+
+        $regs = RegistroAtendimento::filtrarHistorico(
+            $this->filtrarPorEscola(PocRegistro::listar('registro')),
+            $aluno !== '' ? $aluno : null,
+            $atendente !== '' ? $atendente : null,
+            $atendenteId > 0 ? $atendenteId : null,
+            $alunoId > 0 ? $alunoId : null,
+        );
+
+        $linhas = [];
+        foreach ($regs as $r) {
+            $p = $r['payload'];
+            $parts = array_map(static fn ($x) => (string) ($x['nome'] ?? ''), $p['participantes'] ?? []);
+            $linhas[] = [
+                $r['id'],
+                (string) ($p['aluno'] ?? $r['titulo'] ?? ''),
+                (string) ($r['created_at'] ?? ''),
+                (string) ($p['tipo'] ?? ''),
+                (string) ($p['atendente'] ?? ''),
+                (string) ($p['status'] ?? ''),
+                (string) ($p['detalhes'] ?? $p['desfecho'] ?? ''),
+                implode(', ', array_filter($parts)),
+            ];
+        }
+
+        $subtitulo = [];
+        if ($aluno !== '') {
+            $subtitulo[] = 'Estudante: '.$aluno;
+        }
+        if ($alunoId > 0) {
+            $subtitulo[] = 'Aluno #'.$alunoId;
+        }
+        if ($atendente !== '') {
+            $subtitulo[] = 'Atendente: '.$atendente;
+        }
+        if ($atendenteId > 0) {
+            $subtitulo[] = 'Atendente #'.$atendenteId;
+        }
+
+        return \iEducar\Packages\BuritiExportacaoUnificada\Support\ExportacaoModulo::download(
+            'Histórico de atendimentos',
+            ['ID', 'Estudante', 'Data', 'Tipo', 'Atendente', 'Status', 'Detalhes', 'Participantes'],
+            $linhas,
+            'Atendimento ao estudante',
+            strtolower(trim((string) $request->input('formato', 'pdf'))),
+            $subtitulo !== [] ? implode(' · ', $subtitulo) : 'Todos os registros',
+            null,
+            'atendimento-historico',
+        );
+    }
+
     public function atenderFila(int $id): RedirectResponse
     {
         if (! EquipeAtendimento::podeRegistrar()) {
             return back()->with('erro', 'Sem permissão para atender — cadastre-se na equipe autorizada.');
         }
         $fila = PocRegistro::buscar($id);
-        if ($fila === null || $fila['tipo'] !== 'fila') {
+        if ($fila === null || ! in_array($fila['tipo'], ['fila', 'alerta_busca_ativa'], true)) {
             return back()->with('erro', 'Item da fila não encontrado.');
         }
         $p = $fila['payload'];
+        if (($p['status'] ?? '') === 'atendido' || ($p['status'] ?? '') === 'agendado') {
+            return redirect('/atendimento-estudante/fila')->with('erro', 'Este item já saiu da fila.');
+        }
 
         return redirect('/atendimento-estudante/registro?'.http_build_query([
             'fila_id' => $id,
             'aluno_id' => (int) ($p['aluno_id'] ?? 0),
-            'aluno' => (string) ($p['aluno'] ?? ''),
+            'aluno' => (string) ($p['aluno'] ?? $fila['titulo'] ?? ''),
             'motivo' => (string) ($p['motivo'] ?? ''),
             'alerta_id' => (int) ($p['alerta_id'] ?? 0),
         ]));
+    }
+
+    /**
+     * Tira da fila e cria horário na agenda (aparece em /agenda).
+     */
+    public function agendarFila(Request $request, int $id): RedirectResponse
+    {
+        if (! EquipeAtendimento::podeRegistrar()) {
+            return back()->with('erro', 'Sem permissão para agendar — cadastre-se na equipe autorizada.');
+        }
+        if (! PocRegistro::disponivel()) {
+            return back()->with('erro', 'Schema atendimento.poc_registro ausente.');
+        }
+
+        $fila = PocRegistro::buscar($id);
+        if ($fila === null || ! in_array($fila['tipo'], ['fila', 'alerta_busca_ativa'], true)) {
+            return back()->with('erro', 'Item da fila não encontrado.');
+        }
+
+        $p = $fila['payload'];
+        if (in_array((string) ($p['status'] ?? ''), ['atendido', 'agendado'], true)) {
+            return redirect('/atendimento-estudante/fila')->with('erro', 'Este item já saiu da fila.');
+        }
+
+        $data = trim((string) $request->input('data', date('Y-m-d')));
+        $horario = trim((string) $request->input('horario', ''));
+        $sala = trim((string) $request->input('sala', ''));
+        $motivo = trim((string) $request->input('motivo', (string) ($p['motivo'] ?? '')));
+        $confirmado = $request->boolean('confirmado', true);
+
+        if ($data === '' || ! preg_match('/^\d{4}-\d{2}-\d{2}$/', $data)) {
+            return back()->with('erro', 'Informe uma data válida (AAAA-MM-DD).');
+        }
+        if ($horario === '') {
+            return back()->with('erro', 'Informe o horário do agendamento.');
+        }
+        // Aceita HH:MM ou HH:MM:SS vindos de <input type="time">
+        if (preg_match('/^(\d{1,2}):(\d{2})(?::\d{2})?$/', $horario, $m)) {
+            $horario = sprintf('%02d:%02d', (int) $m[1], (int) $m[2]);
+        } else {
+            return back()->with('erro', 'Horário inválido. Use o formato HH:MM.');
+        }
+
+        $alunoId = (int) ($p['aluno_id'] ?? 0);
+        $aluno = trim((string) ($p['aluno'] ?? $fila['titulo'] ?? ''));
+        if ($aluno === '') {
+            $aluno = $alunoId > 0 ? 'Aluno #'.$alunoId : 'Estudante';
+        }
+        $escolaId = isset($p['escola_id']) ? (int) $p['escola_id'] : ($this->escolaDoAluno($alunoId) ?? $this->primeiraEscolaUsuario());
+
+        if (EscopoEscola::restringeEscola() && ($escolaId === null || ! in_array($escolaId, EscopoEscola::escolasDoUsuario() ?? [], true))) {
+            return back()->with('erro', 'Item fora das escolas vinculadas ao seu usuário.');
+        }
+
+        $agendaId = PocRegistro::gravar(
+            'agenda',
+            $aluno,
+            $data.' '.$horario.($sala !== '' ? ' · '.$sala : ''),
+            [
+                'aluno_id' => $alunoId,
+                'aluno' => $aluno,
+                'data' => $data,
+                'horario' => $horario,
+                'sala' => $sala,
+                'motivo' => $motivo !== '' ? $motivo : (string) ($p['motivo'] ?? 'Atendimento'),
+                'confirmado' => $confirmado,
+                'status' => Agendamento::STATUS_AGENDADO,
+                'escola_id' => $escolaId,
+                'fila_id' => $id,
+                'prioridade' => FilaAtendimento::normalizarPrioridade((int) ($p['prioridade'] ?? 2)),
+                'origem_fila' => (string) ($fila['tipo'] ?? 'fila'),
+                'alerta_id' => (int) ($p['alerta_id'] ?? 0),
+                'criado_em' => now()->toDateTimeString(),
+                'agendado_por' => Auth::user()?->name ?? Auth::user()?->login ?? 'Usuário',
+            ]
+        );
+
+        $p['status'] = 'agendado';
+        $p['agenda_id'] = $agendaId;
+        $p['agendado_em'] = now()->toDateTimeString();
+        $p['agendado_para'] = $data.' '.$horario;
+        PocRegistro::atualizar($id, $p, null, 'Agendado '.$data.' '.$horario);
+
+        if (class_exists(\iEducar\Packages\BuritiLagunaAmbiente\Support\Notificador::class)) {
+            \iEducar\Packages\BuritiLagunaAmbiente\Support\Notificador::paraProcesso(
+                \iEducar\Packages\BuritiAtendimentoEstudante\Support\Processos::AGENDA,
+                "Fila → agenda: {$aluno} em {$data} às {$horario}".($motivo !== '' ? " — {$motivo}" : '').'.',
+                '/atendimento-estudante/agenda',
+                $escolaId,
+            );
+        }
+
+        return redirect('/atendimento-estudante/agenda')
+            ->with('ok', "{$aluno} agendado para {$data} às {$horario}. Saiu da fila e aparece na agenda.");
     }
 
     public function equipe(): View
@@ -746,17 +946,21 @@ class AtendimentoController extends Controller
             }
             foreach ($this->filtrarPorEscola(PocRegistro::listar($tipoFila)) as $r) {
                 $p = $r['payload'];
-                if (($p['status'] ?? '') === 'atendido') {
+                if (in_array((string) ($p['status'] ?? ''), ['atendido', 'agendado', 'cancelado'], true)) {
                     continue;
                 }
                 $out[] = [
                     'id' => $r['id'],
                     'aluno' => (string) ($p['aluno'] ?? $r['titulo']),
                     'motivo' => (string) ($p['motivo'] ?? ($tipoFila === 'alerta_busca_ativa' ? 'Busca ativa' : '—')),
-                    'prioridade' => (int) ($p['prioridade'] ?? ($tipoFila === 'alerta_busca_ativa' ? 3 : 2)),
+                    'prioridade' => FilaAtendimento::normalizarPrioridade(
+                        (int) ($p['prioridade'] ?? ($tipoFila === 'alerta_busca_ativa' ? 4 : 2))
+                    ),
                     'criado_em' => (string) ($p['criado_em'] ?? ($r['created_at'] ?? '')),
                     'escola_id' => isset($p['escola_id']) ? (int) $p['escola_id'] : null,
                     'aluno_id' => (int) ($p['aluno_id'] ?? 0),
+                    'alerta_id' => (int) ($p['alerta_id'] ?? 0),
+                    'origem' => $tipoFila === 'alerta_busca_ativa' ? 'busca_ativa' : 'fila',
                 ];
             }
         }
@@ -769,10 +973,11 @@ class AtendimentoController extends Controller
         }
 
         return [
-            ['id' => 1, 'aluno' => 'João Pedro', 'motivo' => 'Acolhimento', 'prioridade' => 3, 'criado_em' => '2026-11-24 08:10'],
-            ['id' => 2, 'aluno' => 'Maria Clara', 'motivo' => 'Orientação', 'prioridade' => 2, 'criado_em' => '2026-11-24 08:05'],
-            ['id' => 3, 'aluno' => 'Lucas Silva', 'motivo' => 'Mediação', 'prioridade' => 3, 'criado_em' => '2026-11-24 08:20'],
-            ['id' => 4, 'aluno' => 'Ana Beatriz', 'motivo' => 'Encaminhamento', 'prioridade' => 1, 'criado_em' => '2026-11-24 07:55'],
+            ['id' => 1, 'aluno' => 'João Pedro', 'motivo' => 'Acolhimento', 'prioridade' => 5, 'criado_em' => '2026-11-24 08:10', 'origem' => 'fila'],
+            ['id' => 2, 'aluno' => 'Maria Clara', 'motivo' => 'Orientação', 'prioridade' => 2, 'criado_em' => '2026-11-24 08:05', 'origem' => 'fila'],
+            ['id' => 3, 'aluno' => 'Lucas Silva', 'motivo' => 'Mediação', 'prioridade' => 4, 'criado_em' => '2026-11-24 08:20', 'origem' => 'fila'],
+            ['id' => 4, 'aluno' => 'Ana Beatriz', 'motivo' => 'Encaminhamento', 'prioridade' => 1, 'criado_em' => '2026-11-24 07:55', 'origem' => 'fila'],
+            ['id' => 5, 'aluno' => 'Pedro Alves', 'motivo' => 'Busca ativa — faltas', 'prioridade' => 4, 'criado_em' => '2026-11-24 07:40', 'origem' => 'busca_ativa'],
         ];
     }
 

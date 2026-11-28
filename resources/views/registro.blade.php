@@ -7,8 +7,8 @@
     Informe o que foi feito, participantes e detalhes — ao gravar a partir da agenda ou fila, o atendimento fica finalizado
 @endsection
 @section('acoes-topo')
-    <a class="botao claro" href="{{ url('/atendimento-estudante/agenda') }}"><i class="fa fa-calendar"></i> Agenda</a>
-    <a class="botao claro" href="{{ url('/atendimento-estudante/historico') }}"><i class="fa fa-search"></i> Histórico</a>
+    <a class="botao claro icone" href="{{ url('/atendimento-estudante/agenda') }}" title="Agenda" aria-label="Agenda"><i aria-hidden="true" class="fa fa-calendar"></i></a>
+    <a class="botao claro icone" href="{{ url('/atendimento-estudante/historico') }}" title="Histórico" aria-label="Histórico"><i aria-hidden="true" class="fa fa-search"></i></a>
 @endsection
 
 @section('conteudo')

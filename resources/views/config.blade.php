@@ -7,7 +7,7 @@
     Parâmetros de fluxo educacional — limiares, anexos e integração com o núcleo
 @endsection
 @section('acoes-topo')
-    <a class="botao claro" href="{{ url('/atendimento-estudante/equipe') }}"><i class="fa fa-users"></i> Equipe</a>
+    <a class="botao claro icone" href="{{ url('/atendimento-estudante/equipe') }}" title="Equipe" aria-label="Equipe"><i aria-hidden="true" class="fa fa-users"></i></a>
 @endsection
 
 @section('conteudo')

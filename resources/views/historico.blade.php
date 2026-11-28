@@ -7,40 +7,49 @@
     Encontre atendimentos pelo estudante ou pela pessoa da equipe que registrou o atendimento.
 @endsection
 @section('acoes-topo')
-    <a class="botao claro" href="{{ url('/atendimento-estudante/agenda') }}"><i class="fa fa-calendar"></i> Agenda</a>
-    <a class="botao claro" href="{{ url('/atendimento-estudante/registro') }}"><i class="fa fa-plus"></i> Registrar</a>
+    @include('exportacao::partials.botoes-exportar', [
+        'action' => url('/atendimento-estudante/historico/exportar'),
+        'formatos' => ['pdf', 'xlsx', 'csv'],
+        'opcoes' => [
+            ['value' => 'historico', 'label' => 'Histórico filtrado'],
+        ],
+        'campoExtra' => [
+            'aluno' => ($filtros['aluno'] ?? ''),
+            'atendente' => ($filtros['atendente'] ?? ''),
+            'aluno_id' => ($filtros['aluno_id'] ?? ''),
+            'atendente_id' => ($filtros['atendente_id'] ?? ''),
+        ],
+        'tituloModal' => 'Download — Atendimentos',
+    ])
+    <a class="botao claro icone" href="{{ url('/atendimento-estudante/agenda') }}" title="Agenda" aria-label="Agenda"><i aria-hidden="true" class="fa fa-calendar"></i></a>
+    <a class="botao claro icone" href="{{ url('/atendimento-estudante/registro') }}" title="Registrar" aria-label="Registrar"><i aria-hidden="true" class="fa fa-plus"></i></a>
 @endsection
 
 @section('conteudo')
 @php $f = $filtros ?? ['aluno'=>'','atendente'=>'','aluno_id'=>0,'atendente_id'=>0]; @endphp
 
-    <section class="fluxo-bloco consulta">
-        <header class="fluxo-cabeca">
-            <div>
-                <h2><i class="fa fa-filter"></i> Filtrar histórico</h2>
-                <p>Busque pelo estudante e/ou por quem da equipe registrou — um critério de cada vez fica mais claro.</p>
-            </div>
-            <span class="selo-fluxo">Consulta</span>
-        </header>
-        <form class="form-grid" method="get" action="{{ url('/atendimento-estudante/historico') }}">
+    <div class="buriti-filtro-bloco">
+        <h2><i class="fa fa-filter"></i> Filtros</h2>
+        <form class="buriti-filtro" method="get" action="{{ url('/atendimento-estudante/historico') }}">
             @if(!empty($escopoEscola) && !empty($alunos))
                 @include('buriti-ui::select-busca', [
                     'campo' => 'aluno_id',
                     'rotulo' => 'Estudante',
                     'icone' => 'fa-graduation-cap',
-                    'opcoes' => collect($alunos)->map(fn ($a) => ['id' => $a['id'], 'nome' => $a['nome']])->prepend(['id' => 0, 'nome' => '— todos —'])->all(),
+                    'opcoes' => collect($alunos)->map(fn ($a) => ['id' => $a['id'], 'nome' => $a['nome']])->all(),
                     'selecionado' => $f['aluno_id'] ?? 0,
-                    'placeholder' => 'Digite o nome do estudante…',
-                    'vazio' => '— todos —',
-                    'ajuda' => 'Lista da escola no escopo atual.',
+                    'vazio' => 'Todos',
+                    'compacto' => true,
                 ])
             @else
-                <label>Estudante (nome) <input name="aluno" value="{{ $f['aluno'] ?? '' }}" placeholder="Parte do nome"></label>
+                <label>Estudante
+                    <input name="aluno" value="{{ $f['aluno'] ?? '' }}" placeholder="Parte do nome">
+                </label>
             @endif
             @if(!empty($equipe))
                 @include('buriti-ui::select-busca', [
                     'campo' => 'atendente_id',
-                    'rotulo' => 'Quem atendeu (equipe)',
+                    'rotulo' => 'Quem atendeu',
                     'icone' => 'fa-users',
                     'opcoes' => collect($equipe)->map(fn ($m) => [
                         'id' => $m['user_id'],
@@ -48,20 +57,21 @@
                         'meta' => $m['papel_rotulo'] ?? ($m['papel'] ?? ''),
                     ])->all(),
                     'selecionado' => ($f['atendente_id'] ?? 0) ?: null,
-                    'vazio' => '— todos da equipe —',
-                    'placeholder' => 'Buscar membro da equipe…',
-                    'ajuda' => 'Somente profissionais já autorizados neste módulo — não a rede inteira.',
-                    'colWide' => true,
+                    'vazio' => 'Toda a equipe',
+                    'compacto' => true,
                 ])
             @else
-                <label>Quem atendeu (nome) <input name="atendente" value="{{ $f['atendente'] ?? '' }}" placeholder="Nome do profissional"></label>
+                <label>Quem atendeu
+                    <input name="atendente" value="{{ $f['atendente'] ?? '' }}" placeholder="Nome">
+                </label>
             @endif
             <div class="acoes">
                 <button class="botao" type="submit"><i class="fa fa-search"></i> Buscar</button>
                 <a class="botao claro" href="{{ url('/atendimento-estudante/historico') }}">Limpar</a>
             </div>
         </form>
-    </section>
+    </div>
+
 
     <div class="bloco">
         <h2><i class="fa fa-history"></i> Resultados ({{ count($linhas ?? []) }})</h2>

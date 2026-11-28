@@ -4,11 +4,12 @@
 @section('icone-tela', 'fa-calendar')
 @section('titulo-tela', 'Agenda de atendimentos')
 @section('lead')
-    Crie a agenda e, no horário, registre o que foi feito — o atendimento fica finalizado
+    Horários marcados (inclusive a partir da fila). No dia, abra o chamado e registre o atendimento.
 @endsection
 @section('acoes-topo')
-    <a class="botao claro" href="{{ url('/atendimento-estudante') }}"><i class="fa fa-dashboard"></i> Painel</a>
-    <a class="botao claro" href="{{ url('/atendimento-estudante/historico') }}"><i class="fa fa-search"></i> Histórico</a>
+    <a class="botao claro icone" href="{{ url('/atendimento-estudante/fila') }}" title="Fila" aria-label="Fila"><i aria-hidden="true" class="fa fa-users"></i></a>
+    <a class="botao claro icone" href="{{ url('/atendimento-estudante') }}" title="Painel" aria-label="Painel"><i aria-hidden="true" class="fa fa-dashboard"></i></a>
+    <a class="botao claro icone" href="{{ url('/atendimento-estudante/historico') }}" title="Histórico" aria-label="Histórico"><i aria-hidden="true" class="fa fa-search"></i></a>
 @endsection
 
 @section('conteudo')
@@ -39,7 +40,7 @@
                 <input type="hidden" name="aluno_id" value="0">
             @endif
             <label>Data <input type="date" name="data" required value="{{ $hoje ?? date('Y-m-d') }}"></label>
-            <label>Horário <input name="horario" required placeholder="09:00"></label>
+            <label>Horário <input type="time" name="horario" required value="09:00" step="300"></label>
             <label>Sala <input name="sala" placeholder="Sala 2"></label>
             <label>Confirmado?
                 <select name="confirmado"><option value="0">Não</option><option value="1">Sim</option></select>
@@ -54,7 +55,7 @@
         @if(!empty($itens))
             <div class="card-grid">
                 @foreach($itens as $i => $l)
-                    <article class="card" style="animation-delay: {{ $i * 0.04 }}s">
+                    <a class="card" href="{{ url($l['abrir_url'] ?? '/atendimento-estudante/registro') }}" style="animation-delay: {{ $i * 0.04 }}s; text-decoration:none; color:inherit; display:block; cursor:pointer">
                         <header>
                             <span class="ico"><i class="fa fa-calendar"></i></span>
                             <div>
@@ -66,17 +67,14 @@
                             <span class="badge {{ $l['badge_tom'] ?? 'ok' }}">{{ $l['badge'] }}</span>
                         @endif
                         <p style="margin:8px 0 0;color:var(--suave)">{{ $l['corpo'] ?? '' }}</p>
-                        <div class="acoes" style="margin-top:10px">
-                            @if(!empty($l['pode_atender']) && !empty($podeRegistrar))
-                                <form method="post" action="{{ url('/atendimento-estudante/agenda/'.$l['id'].'/atender') }}" style="display:inline">
-                                    @csrf
-                                    <button class="botao" type="submit"><i class="fa fa-handshake-o"></i> Atender</button>
-                                </form>
-                            @elseif(!empty($l['registro_id']))
-                                <a class="botao claro" href="{{ url('/atendimento-estudante/registro/'.$l['registro_id']) }}"><i class="fa fa-eye"></i> Ver registro</a>
+                        <p style="margin:10px 0 0;font-weight:700;color:var(--cor);font-size:.84rem">
+                            @if(!empty($l['registro_id']))
+                                <i class="fa fa-eye"></i> Ver registro
+                            @else
+                                <i class="fa fa-handshake-o"></i> Abrir chamado e atender
                             @endif
-                        </div>
-                    </article>
+                        </p>
+                    </a>
                 @endforeach
             </div>
         @else

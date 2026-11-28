@@ -12,8 +12,8 @@
     Ficha do atendimento — anexos e devolutiva à escola como numa conversa.
 @endsection
 @section('acoes-topo')
-    <a class="botao claro" href="{{ url('/atendimento-estudante/historico') }}"><i class="fa fa-search"></i> Histórico</a>
-    <a class="botao claro" href="{{ url('/atendimento-estudante/agenda') }}"><i class="fa fa-calendar"></i> Agenda</a>
+    <a class="botao claro icone" href="{{ url('/atendimento-estudante/historico') }}" title="Histórico" aria-label="Histórico"><i aria-hidden="true" class="fa fa-search"></i></a>
+    <a class="botao claro icone" href="{{ url('/atendimento-estudante/agenda') }}" title="Agenda" aria-label="Agenda"><i aria-hidden="true" class="fa fa-calendar"></i></a>
 @endsection
 
 @section('conteudo')

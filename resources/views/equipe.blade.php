@@ -7,7 +7,7 @@
     Quem pode registrar atendimentos — orientadores, psicólogos, assistência social. Lista só quem tem permissão no módulo e no seu escopo.
 @endsection
 @section('acoes-topo')
-    <a class="botao claro" href="{{ url('/atendimento-estudante/registro') }}"><i class="fa fa-file-text-o"></i> Registros</a>
+    <a class="botao claro icone" href="{{ url('/atendimento-estudante/registro') }}" title="Registros" aria-label="Registros"><i aria-hidden="true" class="fa fa-file-text-o"></i></a>
 @endsection
 
 @section('conteudo')

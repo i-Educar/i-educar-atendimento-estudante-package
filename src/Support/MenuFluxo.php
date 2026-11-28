@@ -21,25 +21,25 @@ final class MenuFluxo
 
         return array_values(array_filter([
             [
-                'nome' => 'Atendimento',
+                'nome' => 'Operação',
                 'itens' => $filtrar([
                     $item('painel', 'Início', '/atendimento-estudante', 'fa-th-large'),
-                    $item('agenda', 'Agenda do dia', '/atendimento-estudante/agenda', 'fa-calendar'),
-                    $item('fila', 'Fila de espera', '/atendimento-estudante/fila', 'fa-users'),
-                    $item('registro', 'Registrar atendimento', '/atendimento-estudante/registro', 'fa-file-text-o'),
+                    $item('agenda', 'Agenda', '/atendimento-estudante/agenda', 'fa-calendar'),
+                    $item('fila', 'Fila', '/atendimento-estudante/fila', 'fa-users'),
+                    $item('registro', 'Atender', '/atendimento-estudante/registro', 'fa-handshake-o'),
                 ]),
             ],
             [
                 'nome' => 'Consultas',
                 'itens' => $filtrar([
-                    $item('historico', 'Histórico do estudante', '/atendimento-estudante/historico', 'fa-history'),
+                    $item('historico', 'Histórico', '/atendimento-estudante/historico', 'fa-history'),
                 ]),
             ],
             [
                 'nome' => 'Equipe',
                 'itens' => $filtrar([
-                    $item('equipe', 'Profissionais autorizados', '/atendimento-estudante/equipe', 'fa-users'),
-                    $item('config', 'Configuração do serviço', '/atendimento-estudante/config', 'fa-cog'),
+                    $item('equipe', 'Equipe', '/atendimento-estudante/equipe', 'fa-id-badge'),
+                    $item('config', 'Configuração', '/configuracoes/modulos?modulo=atendimento', 'fa-cog'),
                 ]),
             ],
         ], static fn (array $g): bool => $g['itens'] !== []));
